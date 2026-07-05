@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Interactive Lung Mechanics</title>
+<style>
+:root{
+  --navy:#12396b; --blue:#1d6fc9; --green:#17864a; --purple:#6b3aa5;
+  --orange:#ef7d22; --red:#c62828; --teal:#168a96; --bg:#f5f8fc;
+  --card:#ffffff; --ink:#102033; --muted:#5f6b7a; --line:#d7e2f0;
+  --shadow:0 12px 30px rgba(18,57,107,.12);
+  font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink)}
+header{text-align:center;padding:28px 16px 12px}
+h1{margin:0;color:var(--navy);font-size:clamp(2rem,4vw,3.5rem);letter-spacing:.02em}
+.subtitle{margin-top:6px;color:#41536a;font-size:clamp(1rem,1.6vw,1.2rem)}
+.wrap{max-width:1540px;margin:0 auto;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(270px,1fr));gap:18px}
+@media(max-width:1180px){.grid{grid-template-columns:repeat(2,minmax(270px,1fr))}}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
+  padding:14px;min-height:560px;display:flex;flex-direction:column;position:relative;overflow:hidden
+}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:86px;background:linear-gradient(180deg,rgba(29,111,201,.08),rgba(255,255,255,0));pointer-events:none}
+.card h2{margin:0 0 4px;position:relative;z-index:2;font-size:1.08rem;color:var(--navy)}
+.tagline{margin:0 0 10px;min-height:40px;position:relative;z-index:2;color:var(--muted);font-size:.92rem;line-height:1.25}
+.visual{
+  flex:1;min-height:285px;border-radius:16px;background:linear-gradient(#fff,#f8fbff);border:1px solid #e2ecf7;
+  display:flex;align-items:center;justify-content:center;overflow:hidden
+}
+svg{width:100%;height:100%;max-height:320px;display:block}
+.controls{margin-top:12px}
+label{display:flex;justify-content:space-between;gap:10px;font-weight:800;color:var(--navy);font-size:.9rem;margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.readout{background:#f3f7fc;border:1px solid #dfe9f5;border-radius:12px;padding:10px;margin-top:10px;font-size:.92rem;line-height:1.35}
+.formula{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--purple);font-weight:900}
+.summary{background:white;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:18px;margin:20px 0 34px}
+.path{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.step{border:1px solid #dbe6f3;border-radius:999px;padding:9px 12px;background:#f8fbff;font-size:.9rem}
+.arrow{color:var(--muted);font-weight:900}
+.hint{text-align:center;color:var(--muted);font-size:.9rem;margin-top:10px}
+
+/* SVG text */
+.t{font-size:12px;fill:#26384f;font-weight:650}
+.ts{font-size:10.5px;fill:#496179;font-weight:600}
+.tb{font-size:12px;fill:#12396b;font-weight:900}
+.tg{font-size:12px;fill:#17864a;font-weight:900}
+.tp{font-size:12px;fill:#6b3aa5;font-weight:900}
+.to{font-size:12px;fill:#ef7d22;font-weight:900}
+.tr{font-size:12px;fill:#c62828;font-weight:900}
+.box{fill:rgba(255,255,255,.9);stroke:#d6e4f2;stroke-width:1.2}
+.airwayOuter{fill:url(#tubeGrad);stroke:#9d4b2f;stroke-width:3}
+.airwayWall{fill:url(#wallGrad);stroke:#9d4b2f;stroke-width:2.5}
+.lumen{fill:url(#lumenGrad);stroke:#8e3d2c;stroke-width:2.5}
+.lung{fill:url(#lungGrad);stroke:#c7626b;stroke-width:2.2}
+.trachea{stroke:#587da1;stroke-width:9;stroke-linecap:round;fill:none}
+.branch{stroke:#587da1;stroke-width:5.8;stroke-linecap:round;fill:none}
+.flowG{stroke:#17864a;stroke-width:4;fill:none;marker-end:url(#arrowGreen)}
+.flowB{stroke:#1d6fc9;stroke-width:4;fill:none;marker-end:url(#arrowBlue)}
+.pressureP{stroke:#6b3aa5;stroke-width:4;fill:none;marker-end:url(#arrowPurple)}
+.pressureR{stroke:#c62828;stroke-width:4;fill:none;marker-end:url(#arrowRed)}
+.axis{stroke:#8797aa;stroke-width:1.4}
+.gridline{stroke:#dce6f3;stroke-width:1}
+.pressureLine{stroke:#d94242;stroke-width:3.4;fill:none}
+.pleuraLine{stroke:#6b3aa5;stroke-width:2.5;stroke-dasharray:7 5}
+.eppDot{fill:#ef7d22;stroke:#fff;stroke-width:3}
+</style>
+</head>
+<body>
+<header>
+  <h1>🫁 The Physics of Breathing</h1>
+  <div class="subtitle">Move the sliders — the lung diagrams redraw in real time.</div>
+</header>
+
+<main class="wrap">
+<section class="grid">
+
+<article class="card">
+  <h2>1. Boyle’s Law</h2>
+  <p class="tagline">Increasing lung volume lowers alveolar pressure.</p>
+  <div class="visual"><svg id="boyleSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>Alveolar volume <span id="boyleVal">100%</span></label>
+    <input id="boyle" type="range" min="70" max="150" value="100"/>
+    <div class="readout" id="boyleText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>2. Pascal’s Law</h2>
+  <p class="tagline">Pressure applied at the mouth is transmitted through connected airways.</p>
+  <div class="visual"><svg id="pascalSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>PEP mouth pressure <span id="pascalVal">10 cmH₂O</span></label>
+    <input id="pascal" type="range" min="0" max="20" value="10"/>
+    <div class="readout" id="pascalText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>3. Poiseuille’s Law</h2>
+  <p class="tagline">Airway radius changes strongly alter resistance.</p>
+  <div class="visual"><svg id="poiseuilleSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>Airway radius <span id="poiseuilleVal">1.5 mm</span></label>
+    <input id="poiseuille" type="range" min="5" max="25" value="15"/>
+    <div class="readout" id="poiseuilleText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>4. Continuity Equation</h2>
+  <p class="tagline">Same flow spread across greater total area lowers velocity.</p>
+  <div class="visual"><svg id="continuitySvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>Total cross-sectional area <span id="continuityVal">50 cm²</span></label>
+    <input id="continuity" type="range" min="5" max="160" value="50"/>
+    <div class="readout" id="continuityText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>5. Parallel Airways</h2>
+  <p class="tagline">More open pathways in parallel reduce total resistance.</p>
+  <div class="visual"><svg id="parallelSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>Open parallel airways <span id="parallelVal">32</span></label>
+    <input id="parallel" type="range" min="1" max="64" value="32"/>
+    <div class="readout" id="parallelText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>6. Bernoulli Effect</h2>
+  <p class="tagline">Local narrowing increases velocity and lowers static pressure.</p>
+  <div class="visual"><svg id="bernoulliSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>Local airway narrowing <span id="bernoulliVal">40%</span></label>
+    <input id="bernoulli" type="range" min="0" max="85" value="40"/>
+    <div class="readout" id="bernoulliText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>7. Equal Pressure Point</h2>
+  <p class="tagline">EPP occurs where P airway equals P pleura.</p>
+  <div class="visual"><svg id="eppSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>P pleura <span id="eppVal">+8 cmH₂O</span></label>
+    <input id="epp" type="range" min="-5" max="20" value="8"/>
+    <div class="readout" id="eppText"></div>
+  </div>
+</article>
+
+<article class="card">
+  <h2>8. Positive Expiratory Pressure</h2>
+  <p class="tagline">PEP raises airway pressure and shifts the EPP toward the mouth.</p>
+  <div class="visual"><svg id="pepSvg" viewBox="0 0 380 300"></svg></div>
+  <div class="controls">
+    <label>PEP level <span id="pepVal">10 cmH₂O</span></label>
+    <input id="pep" type="range" min="0" max="20" value="10"/>
+    <div class="readout" id="pepText"></div>
+  </div>
+</article>
+
+</section>
+
+<section class="summary">
+  <div class="path">
+    <span class="step">Muscle contraction changes thoracic volume</span><span class="arrow">→</span>
+    <span class="step">Boyle: volume changes pressure</span><span class="arrow">→</span>
+    <span class="step">Pascal: pressure transmitted</span><span class="arrow">→</span>
+    <span class="step">Pressure gradient drives flow</span><span class="arrow">→</span>
+    <span class="step">Poiseuille: resistance causes pressure loss</span><span class="arrow">→</span>
+    <span class="step">EPP: P airway = P pleura</span><span class="arrow">→</span>
+    <span class="step">PEP shifts EPP toward mouth</span>
+  </div>
+  <div class="hint">Teaching prompt: which slider mainly changes pressure, radius, resistance, velocity, or airway stability?</div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const clamp = (n,a,b)=>Math.max(a,Math.min(b,n));
+const sgn = n => (Number(n)>=0?'+':'')+n;
+
+function defs(){return `<defs>
+<marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#17864a"/></marker>
+<marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d6fc9"/></marker>
+<marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b3aa5"/></marker>
+<marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+<radialGradient id="lungGrad" cx="45%" cy="35%" r="75%">
+  <stop offset="0%" stop-color="#ffd5d8"/><stop offset="55%" stop-color="#f5a2aa"/><stop offset="100%" stop-color="#df7983"/>
+</radialGradient>
+<radialGradient id="tubeGrad" cx="45%" cy="35%" r="70%">
+  <stop offset="0%" stop-color="#ffe7dc"/><stop offset="70%" stop-color="#f3ae8d"/><stop offset="100%" stop-color="#c86d50"/>
+</radialGradient>
+<radialGradient id="wallGrad" cx="50%" cy="50%" r="65%">
+  <stop offset="0%" stop-color="#ffd6c5"/><stop offset="75%" stop-color="#e89474"/><stop offset="100%" stop-color="#b6573b"/>
+</radialGradient>
+<radialGradient id="lumenGrad" cx="45%" cy="45%" r="65%">
+  <stop offset="0%" stop-color="#fff3ec"/><stop offset="75%" stop-color="#ffd8c6"/><stop offset="100%" stop-color="#d98064"/>
+</radialGradient>
+<filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+  <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#12396b" flood-opacity=".16"/>
+</filter>
+</defs>`}
+function T(x,y,t,cls='t',anchor='middle'){return `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${t}</text>`}
+function pill(x,y,w,h,t,cls='tb'){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" class="box"/><text x="${x+w/2}" y="${y+h/2+4}" class="${cls}" text-anchor="middle">${t}</text>`}
+function miniSlider(x,y,w,pct,cls='sliderFill'){ 
+  const c = cls==='green'?'#17864a':cls==='purple'?'#6b3aa5':cls==='orange'?'#ef7d22':cls==='red'?'#c62828':'#1d6fc9';
+  return `<line x1="${x}" y1="${y}" x2="${x+w}" y2="${y}" stroke="#d8e4f2" stroke-width="9" stroke-linecap="round"/>
+  <line x1="${x}" y1="${y}" x2="${x+w*pct/100}" y2="${y}" stroke="${c}" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="${x+w*pct/100}" cy="${y}" r="8" fill="#fff" stroke="#a9c0dc" stroke-width="2"/>`;
+}
+function lungShape(x,y,scale=1,expand=1,arrows=0){
+  const sx=scale*expand, sy=scale*expand;
+  const op=clamp(arrows/20,0,1);
+  return `<g transform="translate(${x},${y}) scale(${sx},${sy})" filter="url(#softShadow)">
+  <path class="lung" d="M-18,-62 C-78,-50 -92,38 -48,78 C-12,112 6,58 0,-40 C-4,-52 -9,-60 -18,-62Z"/>
+  <path class="lung" d="M18,-62 C78,-50 92,38 48,78 C12,112 -6,58 0,-40 C4,-52 9,-60 18,-62Z"/>
+  <path class="trachea" d="M0,-90 L0,-38"/>
+  <path class="branch" d="M0,-38 C-20,-25 -31,-8 -43,18"/>
+  <path class="branch" d="M0,-38 C20,-25 31,-8 43,18"/>
+  <path d="M-35,-25 C-48,-5 -52,24 -42,55 M35,-25 C48,-5 52,24 42,55" stroke="#cf6670" stroke-width="2" opacity=".45" fill="none"/>
+  <g opacity="${op}">
+    <path class="pressureP" d="M-8,-10 L-45,-28"/><path class="pressureP" d="M8,-10 L45,-28"/>
+    <path class="pressureP" d="M-8,20 L-52,45"/><path class="pressureP" d="M8,20 L52,45"/>
+    <path class="pressureP" d="M0,8 L0,58"/>
+  </g>
+  </g>`;
+}
+function bellJar(cx,cy,w,h){
+  return `<path d="M${cx},${cy} C${cx-w*.48},${cy+10} ${cx-w*.5},${cy+h*.72} ${cx-w*.34},${cy+h} L${cx+w*.34},${cy+h} C${cx+w*.5},${cy+h*.72} ${cx+w*.48},${cy+10} ${cx},${cy}Z" fill="#eef7ff" stroke="#8fb4dc" stroke-width="3"/>
+  <rect x="${cx-11}" y="${cy-12}" width="22" height="34" rx="6" fill="#d9b69c" stroke="#8f6d58" stroke-width="2"/>`;
+}
+function airwayTube(x,y,w,h,narrow=0){
+  const mid=x+w*.58, pinch=h*(1-narrow);
+  return `<path class="airwayOuter" d="M${x},${y-h/2} C${x+w*.25},${y-h/2-6} ${mid-42},${y-pinch/2} ${mid},${y-pinch/2} C${mid+45},${y-pinch/2} ${x+w*.75},${y-h/2-5} ${x+w},${y-h/2} L${x+w},${y+h/2} C${x+w*.75},${y+h/2+5} ${mid+45},${y+pinch/2} ${mid},${y+pinch/2} C${mid-42},${y+pinch/2} ${x+w*.25},${y+h/2+6} ${x},${y+h/2}Z"/>`;
+}
+function alveoli(x,y,s=1){let a=`<g transform="translate(${x},${y}) scale(${s})" filter="url(#softShadow)">`;[[0,0],[18,0],[-18,0],[9,16],[-9,16],[9,-16],[-9,-16],[27,15],[-27,15],[0,31]].forEach(p=>a+=`<circle cx="${p[0]}" cy="${p[1]}" r="16" fill="#ffd1bf" stroke="#b75b3b" stroke-width="2"/>`); return a+'</g>';}
+function flow(y=145){return `<path class="flowG" d="M92,${y} L160,${y}"/><path class="flowG" d="M185,${y} L255,${y}"/>`;}
+
+// 1
+function renderBoyle(){
+  const v=+$('boyle').value, p=-(v-100)/20, pct=(v-70)/80*100;
+  $('boyleVal').textContent=v+'%';
+  $('boyleSvg').innerHTML=defs()+`
+  ${pill(52,12,276,28,'Boyle: ↑ volume → ↓ pressure','tb')}
+  ${bellJar(105,65,130,135)}${bellJar(275,65,130,135)}
+  ${lungShape(105,135,.54,.85,0)}
+  ${lungShape(275,135,.54,v/100,0)}
+  <path class="flowB" d="M158,135 L217,135"/>
+  ${T(105,225,'Lower volume','tb')}${T(275,225,'Slider volume','tb')}
+  ${T(105,249,'Pressure +2.0 cmH₂O','ts')}${T(275,249,`Pressure ${sgn(p.toFixed(1))} cmH₂O`,'ts')}
+  ${miniSlider(52,276,276,pct,'blue')}`;
+  $('boyleText').innerHTML=`<span class="formula">Boyle’s law</span><br>The right lung changes size with the slider. At <b>${v}%</b> volume, alveolar pressure is about <b>${sgn(p.toFixed(1))} cmH₂O</b>.`;
+}
+// 2
+function renderPascal(){
+  const p=+$('pascal').value, pct=p/20*100;
+  $('pascalVal').textContent=p+' cmH₂O';
+  $('pascalSvg').innerHTML=defs()+`
+  ${pill(48,12,284,28,'Pascal: pressure transmission','tg')}
+  ${lungShape(190,130,.82,1,p)}
+  <circle cx="190" cy="50" r="${12+p*.65}" fill="#dbf3e6" stroke="#17864a" stroke-width="3" filter="url(#softShadow)"/>
+  ${T(190,55,p,'tg')}
+  ${T(190,235,`Mouth pressure ${p} cmH₂O`,'tg')}
+  ${T(190,258,p===0?'No added pressure':'Pressure arrows grow with PEP','ts')}
+  ${miniSlider(52,276,276,pct,'green')}`;
+  $('pascalText').innerHTML=`Applied mouth pressure of <b>${p} cmH₂O</b> is transmitted through connected gas-filled airways.`;
+}
+// 3
+function renderPoiseuille(){
+  const r=+$('poiseuille').value/10, pct=(r-.5)/2*100, R=5.06/Math.pow(r,4);
+  const lumen=clamp(14+r*22,18,69);
+  $('poiseuilleVal').textContent=r.toFixed(1)+' mm';
+  $('poiseuilleSvg').innerHTML=defs()+`
+  ${pill(45,12,290,28,'Poiseuille: resistance ∝ 1 / radius⁴','tp')}
+  <g transform="translate(115,135)" filter="url(#softShadow)">
+    <circle r="76" class="airwayWall"/>
+    <circle r="${lumen}" class="lumen"/>
+    <circle r="${Math.max(6,lumen-10)}" fill="#7a2b26" opacity=".10"/>
+  </g>
+  <g transform="translate(278,135)" opacity=".55">
+    <circle r="76" class="airwayWall"/>
+    <circle r="58" class="lumen"/>
+  </g>
+  ${T(115,232,`Radius ${r.toFixed(1)} mm`,'tp')}${T(278,232,'Wide reference','tp')}
+  ${T(190,258,`Relative resistance ${R.toFixed(1)}`,'t')}
+  ${miniSlider(52,276,276,pct,'purple')}`;
+  $('poiseuilleText').innerHTML=`The bronchiole lumen physically widens/narrows. Radius <b>${r.toFixed(1)} mm</b> gives relative resistance <b>${R.toFixed(1)}</b>.`;
+}
+// 4
+function renderContinuity(){
+  const A=+$('continuity').value, pct=(A-5)/155*100, vel=250/A, areaR=clamp(Math.sqrt(A)*5,20,82);
+  let dots=''; const n=clamp(Math.round(A/4),2,42);
+  for(let i=0;i<n;i++){const xx=94+(i%8)*9, yy=105+Math.floor(i/8)*10; dots+=`<circle cx="${xx}" cy="${yy}" r="2.3" fill="#1d6fc9" opacity=".72"/>`}
+  $('continuityVal').textContent=A+' cm²';
+  $('continuitySvg').innerHTML=defs()+`
+  ${pill(44,12,292,28,'Continuity: Flow = velocity × area','to')}
+  <g filter="url(#softShadow)">
+    <circle cx="130" cy="140" r="${areaR}" class="airwayWall"/>
+    <circle cx="130" cy="140" r="${Math.max(12,areaR*.72)}" class="lumen"/>
+    ${dots}
+    <path class="flowB" d="M${130-areaR*.65},140 L${130+areaR*.65},140"/>
+  </g>
+  <g opacity=".85" filter="url(#softShadow)">
+    <circle cx="292" cy="140" r="31" class="airwayWall"/>
+    <circle cx="292" cy="140" r="18" class="lumen"/>
+    <path class="flowB" d="M264,140 L322,140"/>
+  </g>
+  ${T(130,235,`Total area ${A} cm²`,'to')}${T(292,235,`Velocity ${vel.toFixed(1)}`,'to')}
+  ${T(190,258,'More total area = slower average flow','ts')}
+  ${miniSlider(52,276,276,pct,'orange')}`;
+  $('continuityText').innerHTML=`The total-area airway grows with the slider. For the same total flow, velocity falls to <b>${vel.toFixed(1)} cm/s</b>.`;
+}
+// 5
+function renderParallel(){
+  const n=+$('parallel').value, pct=n/64*100, Rt=16/n, shown=Math.min(n,50);
+  let br='';
+  for(let i=0;i<shown;i++){
+    const a=(-88+i*(176/Math.max(1,shown-1)))*Math.PI/180;
+    const len=78+12*Math.sin(i*2.1);
+    const x2=190+Math.cos(a)*len, y2=94+Math.sin(a)*len;
+    br+=`<path d="M190,86 C190,118 ${x2},${y2-12} ${x2},${y2}" stroke="#b75b3b" stroke-width="${clamp(5-n*.045,1.5,4.5)}" fill="none"/><circle cx="${x2}" cy="${y2}" r="5" fill="#ffd1bf" stroke="#b75b3b" stroke-width="1.5"/>`;
+  }
+  $('parallelVal').textContent=n;
+  $('parallelSvg').innerHTML=defs()+`
+  ${pill(44,12,292,28,'Parallel airways: more paths → lower R','tb')}
+  <path d="M190,40 L190,88" stroke="#b75b3b" stroke-width="18" stroke-linecap="round" filter="url(#softShadow)"/>
+  <g filter="url(#softShadow)">${br}</g>
+  ${T(190,226,`${n} open parallel airways`,'tb')}
+  ${T(190,252,`Relative total resistance ${Rt.toFixed(2)}`,'t')}
+  ${miniSlider(52,276,276,pct,'blue')}`;
+  $('parallelText').innerHTML=`The branching network redraws. With <b>${n}</b> open pathways, total resistance falls to about <b>${Rt.toFixed(2)}</b>.`;
+}
+// 6
+function renderBernoulli(){
+  const nar=+$('bernoulli').value, frac=nar/100, pct=nar/85*100, vel=10/(1-frac || 1), drop=-(vel-10)/6;
+  $('bernoulliVal').textContent=nar+'%';
+  $('bernoulliSvg').innerHTML=defs()+`
+  ${pill(44,12,292,28,'Bernoulli: narrow segment → faster flow','to')}
+  <g filter="url(#softShadow)">
+    ${airwayTube(42,142,296,72,frac)}
+    ${flow(142)}
+  </g>
+  <path class="pressureR" d="M190,72 L190,105"/>
+  ${T(190,64,`Narrowing ${nar}%`,'to')}
+  ${T(86,232,'v = 10','ts')}${T(190,232,`v = ${vel.toFixed(1)}`,'to')}${T(292,232,'v = 10','ts')}
+  ${T(190,256,`Local static pressure change ≈ ${drop.toFixed(1)} cmH₂O`,'t')}
+  ${miniSlider(52,276,276,pct,'orange')}`;
+  $('bernoulliText').innerHTML=`The airway actually pinches with the slider. Velocity rises to <b>${vel.toFixed(1)}</b>; local static pressure falls by about <b>${drop.toFixed(1)} cmH₂O</b>.`;
+}
+function graphFrame(){
+  return `<line x1="60" y1="235" x2="330" y2="235" class="axis"/><line x1="60" y1="48" x2="60" y2="235" class="axis"/>
+  <line x1="60" y1="82" x2="330" y2="82" class="gridline"/><line x1="60" y1="126" x2="330" y2="126" class="gridline"/><line x1="60" y1="170" x2="330" y2="170" class="gridline"/>
+  ${T(60,253,'Alveoli','ts')}${T(330,253,'Mouth','ts')}${T(22,58,'Pressure','ts','start')}${T(22,72,'cmH₂O','ts','start')}`;
+}
+function yFromP(p){ return clamp(235-(p+10)*5.2,55,235); }
+// 7
+function renderEpp(){
+  const pp=+$('epp').value, pct=(pp+5)/25*100;
+  const pAlv=22, pMouth=-4, yPleura=yFromP(pp);
+  const ratio=clamp((pAlv-pp)/(pAlv-pMouth),0.04,0.96);
+  const x=60+ratio*270, y=yPleura;
+  $('eppVal').textContent=sgn(pp)+' cmH₂O';
+  $('eppSvg').innerHTML=defs()+`
+  ${pill(44,12,292,28,'EPP: P airway = P pleura','tr')}
+  ${graphFrame()}
+  <path class="pressureLine" d="M60 ${yFromP(pAlv)} L330 ${yFromP(pMouth)}"/>
+  <line x1="60" y1="${yPleura}" x2="330" y2="${yPleura}" class="pleuraLine"/>
+  <circle cx="${x}" cy="${y}" r="9" class="eppDot"/>
+  ${T(x,y-14,'EPP','tr')}${T(202,yFromP(14),'Airway pressure','tr')}${T(232,yPleura-8,`P pleura ${sgn(pp)}`,'tp')}
+  ${miniSlider(52,276,276,pct,'red')}`;
+  $('eppText').innerHTML=`The EPP is where the red airway-pressure line intersects P pleura. At <b>${sgn(pp)} cmH₂O</b>, the EPP stays within the graph and shifts appropriately.`;
+}
+// 8
+function renderPep(){
+  const pep=+$('pep').value, pct=pep/20*100;
+  const pp=8, pAlv=22+pep, pMouth=pep, yPleura=yFromP(pp);
+  const ratio=clamp((pAlv-pp)/(pAlv-pMouth),0.04,0.96);
+  const x=60+ratio*270;
+  $('pepVal').textContent=pep+' cmH₂O';
+  $('pepSvg').innerHTML=defs()+`
+  ${pill(44,12,292,28,'PEP: shifts EPP toward the mouth','tg')}
+  ${graphFrame()}
+  <path class="pressureLine" d="M60 ${yFromP(pAlv)} L330 ${yFromP(pMouth)}"/>
+  <line x1="60" y1="${yPleura}" x2="330" y2="${yPleura}" class="pleuraLine"/>
+  <circle cx="${x}" cy="${yPleura}" r="9" class="eppDot"/>
+  ${T(x,yPleura-14,'EPP','tg')}${T(220,yFromP(Math.min(24,pAlv-4)),'Airway pressure with PEP','tr')}
+  <path class="pressureP" d="M86,245 L86,214"/><path class="pressureP" d="M160,245 L160,214"/><path class="pressureP" d="M238,245 L238,214"/>
+  ${T(255,64,`PEP ${pep} cmH₂O`,'tg')}
+  ${miniSlider(52,276,276,pct,'green')}`;
+  $('pepText').innerHTML=`The EPP marker is clamped to the graph and moves mouthward as PEP increases. At <b>${pep} cmH₂O</b>, airway pressure is higher throughout expiration.`;
+}
+function renderAll(){renderBoyle();renderPascal();renderPoiseuille();renderContinuity();renderParallel();renderBernoulli();renderEpp();renderPep();}
+['boyle','pascal','poiseuille','continuity','parallel','bernoulli','epp','pep'].forEach(id=>$(id).addEventListener('input',renderAll));
+renderAll();
+</script>
+</body>
+</html>
