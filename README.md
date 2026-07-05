@@ -1,8 +1,4 @@
-# Interactive Lung Mechanics Activity
 
-This version uses infographic-style live SVG graphics. The diagrams themselves redraw with the sliders.
-
-Upload `index.html` to a GitHub repository and enable GitHub Pages from the repository root.
 
 ## Topics
 1. Boyle’s Law
